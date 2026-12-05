@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: -apple-system, sans-serif; padding: 20px; max-width: 480px; margin: auto; background: #121212; color: #f5f5f5; }
+    .card { background: #1e1e1e; padding: 20px; border-radius: 12px; border: 1px solid #333; }
+    label { display: block; margin-top: 12px; font-size: 14px; color: #aaa; }
+    input { width: 100%; padding: 10px; margin-top: 6px; border-radius: 8px; border: 1px solid #444; background: #2a2a2a; color: #fff; box-sizing: border-box; font-size: 16px; }
+    button { width: 100%; padding: 14px; margin-top: 20px; border: none; border-radius: 8px; background: #ff8c00; color: #000; font-weight: bold; font-size: 16px; cursor: pointer; }
+    button:disabled { background: #555; color: #888; }
+    #status { margin-top: 16px; font-size: 14px; text-align: center; color: #ff8c00; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2 style="margin-top:0;">日曆匯入試算表</h2>
+    <label>開始日期</label>
+    <input type="date" id="startDate">
+    <label>結束日期</label>
+    <input type="date" id="endDate">
+    <button id="syncBtn" onclick="runSync()">同步至試算表</button>
+    <div id="status"></div>
+  </div>
+
+  <script>
+    // 預設帶入本月第一天與最後一天
+    const now = new Date();
+    const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
+    const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
+    document.getElementById('startDate').value = firstDay;
+    document.getElementById('endDate').value = lastDay;
+
+    function runSync() {
+      const btn = document.getElementById('syncBtn');
+      const status = document.getElementById('status');
+      const start = document.getElementById('startDate').value;
+      const end = document.getElementById('endDate').value;
+
+      btn.disabled = true;
+      status.textContent = '正在讀取日曆並寫入...';
+
+      google.script.run
+        .withSuccessHandler(res => {
+          status.textContent = `完成！掃描 ${res.totalScanned} 筆，新增 ${res.added} 筆紀錄。`;
+          btn.disabled = false;
+        })
+        .withFailureHandler(err => {
+          status.textContent = '發生錯誤：' + err.message;
+          btn.disabled = false;
+        })
+        .syncCalendarToSheet(start, end);
+    }
+  </script>
+</body>
+</html>
