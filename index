@@ -1,56 +1,1120 @@
 <!DOCTYPE html>
-<html>
+<html lang="zh-Hant">
 <head>
-  <base target="_top">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <style>
-    body { font-family: -apple-system, sans-serif; padding: 20px; max-width: 480px; margin: auto; background: #121212; color: #f5f5f5; }
-    .card { background: #1e1e1e; padding: 20px; border-radius: 12px; border: 1px solid #333; }
-    label { display: block; margin-top: 12px; font-size: 14px; color: #aaa; }
-    input { width: 100%; padding: 10px; margin-top: 6px; border-radius: 8px; border: 1px solid #444; background: #2a2a2a; color: #fff; box-sizing: border-box; font-size: 16px; }
-    button { width: 100%; padding: 14px; margin-top: 20px; border: none; border-radius: 8px; background: #ff8c00; color: #000; font-weight: bold; font-size: 16px; cursor: pointer; }
-    button:disabled { background: #555; color: #888; }
-    #status { margin-top: 16px; font-size: 14px; text-align: center; color: #ff8c00; }
-  </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cal2Sheet | Google 日曆同步試算表記錄工具</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Google Identity Services & GAPI (For Mode A Direct OAuth Sync) -->
+  <script async defer src="https://apis.google.com/js/api.js" onload="gapiLoaded()"></script>
+  <script async defer src="https://accounts.google.com/gsi/client" onload="gisLoaded()"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans TC"', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eef6ff',
+              100: '#d9eaff',
+              500: '#2563eb',
+              600: '#1d4ed8',
+              700: '#1e40af',
+            },
+            sheet: {
+              50: '#ecfdf5',
+              100: '#d1fae5',
+              600: '#059669',
+              700: '#047857',
+            }
+          }
+        }
+      }
+    }
+  </script>
 </head>
-<body>
-  <div class="card">
-    <h2 style="margin-top:0;">日曆匯入試算表</h2>
-    <label>開始日期</label>
-    <input type="date" id="startDate">
-    <label>結束日期</label>
-    <input type="date" id="endDate">
-    <button id="syncBtn" onclick="runSync()">同步至試算表</button>
-    <div id="status"></div>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- Top Navigation Bar -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <!-- Brand / Title -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-emerald-600 flex items-center justify-center text-white shadow-sm shrink-0">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight flex items-center gap-2">
+            日曆行程試算表記錄器
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+              單頁分欄同步
+            </span>
+          </h1>
+          <p class="text-xs text-slate-500 hidden sm:block">自動拆分「日期 / 時間 / 地點 / 內容」寫入 Google Sheets</p>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex items-center gap-2">
+        <button onclick="openModal('guideModal')" class="px-3 py-2 text-xs sm:text-sm font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center gap-1.5 cursor-pointer">
+          <svg class="w-4 h-4 text-blue-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span>設定教學</span>
+        </button>
+
+        <button onclick="openModal('settingsModal')" class="px-3.5 py-2 text-xs sm:text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition flex items-center gap-1.5 shadow-sm cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+          </svg>
+          <span>連線設定</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Connection Status & Mode Banner -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div class="flex items-start sm:items-center gap-3.5">
+        <div id="statusIndicator" class="w-3 h-3 rounded-full bg-amber-400 mt-1.5 sm:mt-0 shrink-0 ring-4 ring-amber-100"></div>
+        <div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="connectionTitle" class="font-semibold text-slate-900 text-sm sm:text-base">目前模式：本機展示 / Google Apps Script 橋接模式</span>
+            <span id="targetSheetBadge" class="text-xs px-2.5 py-0.5 rounded-lg bg-slate-100 text-slate-600 font-medium">
+              目標分頁：工作表1 (日期 | 時間 | 地點 | 內容)
+            </span>
+          </div>
+          <p id="connectionSubtitle" class="text-xs sm:text-sm text-slate-500 mt-0.5">
+            可直接編輯下方表格一鍵複製貼上，或點擊右上角「連線設定」綁定您的 Google 日曆與試算表。
+          </p>
+        </div>
+      </div>
+
+      <!-- Google Auth / Fetch Controls -->
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button id="googleAuthBtn" onclick="handleGoogleAuthClick()" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition flex items-center gap-2 cursor-pointer">
+          <svg class="w-4 h-4" viewBox="0 0 24 24">
+            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+          </svg>
+          <span id="googleAuthBtnText">登入 Google 帳號</span>
+        </button>
+
+        <button onclick="openModal('gasModal')" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition flex items-center gap-1.5 cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+          </svg>
+          <span>免設定 GAS 腳本</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Filter & Fetch Control Card -->
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs space-y-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+        <!-- Start Date -->
+        <div class="lg:col-span-3">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">開始日期</label>
+          <input type="date" id="startDate" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition" />
+        </div>
+
+        <!-- End Date -->
+        <div class="lg:col-span-3">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">結束日期</label>
+          <input type="date" id="endDate" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition" />
+        </div>
+
+        <!-- Keyword Filter -->
+        <div class="lg:col-span-3">
+          <label class="block text-xs font-semibold text-slate-600 mb-1">關鍵字篩選 (地點/內容)</label>
+          <div class="relative">
+            <input type="text" id="searchInput" oninput="renderTable()" placeholder="搜尋行程、地點或備註..." class="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition" />
+            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+          </div>
+        </div>
+
+        <!-- Fetch Action Button -->
+        <div class="lg:col-span-3 flex gap-2">
+          <button onclick="fetchCalendarEvents()" class="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-xl shadow-xs transition flex items-center justify-center gap-2 cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span>讀取日曆行程</span>
+          </button>
+          <button onclick="addManualRow()" title="手動新增一列記錄" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium rounded-xl transition flex items-center justify-center cursor-pointer">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick Date Presets & Stats -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-slate-500 mr-1">快速區間：</span>
+          <button onclick="setDatePreset('today')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition cursor-pointer">今天</button>
+          <button onclick="setDatePreset('week')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition cursor-pointer">本週</button>
+          <button onclick="setDatePreset('month')" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium transition cursor-pointer">本月</button>
+          <button onclick="loadDemoData()" class="px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-medium transition cursor-pointer">載入範例資料</button>
+        </div>
+
+        <div class="text-slate-500">
+          已選取 <strong id="selectedCount" class="text-slate-900">0</strong> 筆 / 共 <strong id="totalCount" class="text-slate-900">0</strong> 筆行程
+        </div>
+      </div>
+    </div>
+
+    <!-- Data Table Section (Split Columns: 日期 | 時間 | 地點 | 內容) -->
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
+      <!-- Table Toolbar -->
+      <div class="p-4 bg-slate-50/70 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <span class="text-sm font-bold text-slate-800">試算表寫入預覽（單一工作表分欄結構）</span>
+          <span class="text-xs text-slate-500 hidden md:inline">點擊任一儲存格可直接修改文字</span>
+        </div>
+
+        <!-- Export / Sync Buttons -->
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="copyAsTSV()" class="px-3 py-1.5 text-xs sm:text-sm font-medium bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-xl transition flex items-center gap-1.5 shadow-2xs cursor-pointer">
+            <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
+            </svg>
+            <span>一鍵複製 (可直接貼入試算表)</span>
+          </button>
+
+          <button onclick="exportCSV()" class="px-3 py-1.5 text-xs sm:text-sm font-medium bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 rounded-xl transition flex items-center gap-1.5 shadow-2xs cursor-pointer">
+            <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            <span>下載 CSV</span>
+          </button>
+
+          <button onclick="syncToGoogleSheet()" class="px-4 py-1.5 text-xs sm:text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition flex items-center gap-1.5 shadow-xs cursor-pointer">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <span>寫入 Google 試算表</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Responsive Table Wrapper -->
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-100/80 border-b border-slate-200 text-xs font-bold text-slate-600 uppercase tracking-wider">
+              <th class="py-3 px-3 w-10 text-center">
+                <input type="checkbox" id="selectAllCheckbox" onchange="toggleSelectAll(this.checked)" class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" checked />
+              </th>
+              <th class="py-3 px-3 min-w-[130px]">
+                <div class="flex items-center gap-1.5">
+                  <span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 font-mono text-[10px]">A欄</span>
+                  <span>日期</span>
+                </div>
+              </th>
+              <th class="py-3 px-3 min-w-[140px]">
+                <div class="flex items-center gap-1.5">
+                  <span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 font-mono text-[10px]">B欄</span>
+                  <span>時間</span>
+                </div>
+              </th>
+              <th class="py-3 px-3 min-w-[170px]">
+                <div class="flex items-center gap-1.5">
+                  <span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 font-mono text-[10px]">C欄</span>
+                  <span>地點</span>
+                </div>
+              </th>
+              <th class="py-3 px-3 min-w-[260px]">
+                <div class="flex items-center gap-1.5">
+                  <span class="px-1.5 py-0.5 rounded bg-blue-100 text-blue-700 font-mono text-[10px]">D欄</span>
+                  <span>內容 (標題與備註)</span>
+                </div>
+              </th>
+              <th class="py-3 px-3 w-28 text-center">狀態</th>
+              <th class="py-3 px-3 w-14 text-center">操作</th>
+            </tr>
+          </thead>
+          <tbody id="eventsTableBody" class="divide-y divide-slate-100 text-sm">
+            <!-- Rows injected via JavaScript -->
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Empty State -->
+      <div id="emptyState" class="hidden py-12 px-4 text-center">
+        <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <p class="text-slate-600 font-medium">目前沒有符合條件的行程資料</p>
+        <p class="text-xs text-slate-400 mt-1">請調整日期區間、清除搜尋條件，或點擊「讀取日曆行程」</p>
+      </div>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-slate-200 py-4 px-4 text-center text-xs text-slate-500">
+    專為 GitHub Pages 靜態部署設計 · 支援 Google Calendar API 與 Google Apps Script 單頁分欄寫入
+  </footer>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+    <div id="toastContent" class="bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center gap-2.5 max-w-sm">
+      <span id="toastIcon"></span>
+      <span id="toastMessage">訊息提示</span>
+    </div>
   </div>
 
+  <!-- MODAL 1: Connection Settings (OAuth & GAS Webhook) -->
+  <div id="settingsModal" class="fixed inset-0 z-40 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-xl border border-slate-200">
+      <div class="p-5 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-10">
+        <h2 class="text-lg font-bold text-slate-900">Google 日曆與試算表連線設定</h2>
+        <button onclick="closeModal('settingsModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-5">
+        <!-- Mode Selector -->
+        <div>
+          <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">選擇同步方式</label>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <label class="border rounded-xl p-3 cursor-pointer flex items-start gap-2.5 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50/50">
+              <input type="radio" name="syncMode" value="gas" checked onchange="toggleSettingsFields()" class="mt-1 text-blue-600" />
+              <div>
+                <div class="text-sm font-bold text-slate-900">方式一：GAS Web App (推薦)</div>
+                <div class="text-xs text-slate-500 mt-0.5">免申請 Google Cloud 憑證，貼上網址即可直接寫入試算表</div>
+              </div>
+            </label>
+            <label class="border rounded-xl p-3 cursor-pointer flex items-start gap-2.5 has-[:checked]:border-blue-600 has-[:checked]:bg-blue-50/50">
+              <input type="radio" name="syncMode" value="oauth" onchange="toggleSettingsFields()" class="mt-1 text-blue-600" />
+              <div>
+                <div class="text-sm font-bold text-slate-900">方式二：Google API 直連</div>
+                <div class="text-xs text-slate-500 mt-0.5">使用自己的 Client ID 與 API Key 直接雙向串接</div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <!-- Common Sheet Target Settings -->
+        <div class="space-y-3 pt-2 border-t border-slate-100">
+          <h3 class="text-sm font-bold text-slate-800">目標 Google 試算表設定</h3>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">工作表分頁名稱 (Sheet Tab)</label>
+              <input type="text" id="cfgSheetName" value="工作表1" placeholder="例如：工作表1 或 2026行程" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">日曆 ID (預設為 primary)</label>
+              <input type="text" id="cfgCalendarId" value="primary" placeholder="primary 或 您的日曆Email" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" />
+            </div>
+          </div>
+        </div>
+
+        <!-- GAS Webhook Fields -->
+        <div id="gasFields" class="space-y-3 pt-2 border-t border-slate-100">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-slate-800">Google Apps Script 部署網址</h3>
+            <button type="button" onclick="closeModal('settingsModal'); openModal('gasModal')" class="text-xs text-blue-600 hover:underline font-medium cursor-pointer">取得 GAS 程式碼 →</button>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Web App URL (以 https://script.google.com/macros/s/... 開頭)</label>
+            <input type="url" id="cfgGasUrl" placeholder="https://script.google.com/macros/s/AKfycb.../exec" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" />
+          </div>
+        </div>
+
+        <!-- OAuth Fields -->
+        <div id="oauthFields" class="hidden space-y-3 pt-2 border-t border-slate-100">
+          <h3 class="text-sm font-bold text-slate-800">Google Cloud OAuth 憑證</h3>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Google 試算表 ID (網址 /d/ 與 /edit 中間的字串)</label>
+            <input type="text" id="cfgSpreadsheetId" placeholder="1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">OAuth 2.0 Client ID</label>
+            <input type="text" id="cfgClientId" placeholder="xxxx.apps.googleusercontent.com" class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">API Key</label>
+            <input type="text" id="cfgApiKey" placeholder="AIzaSy..." class="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 outline-none" />
+          </div>
+        </div>
+      </div>
+
+      <div class="p-4 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <button onclick="closeModal('settingsModal')" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-200 rounded-xl transition cursor-pointer">取消</button>
+        <button onclick="saveSettings()" class="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition cursor-pointer">儲存設定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: Ready-to-Use Google Apps Script Generator -->
+  <div id="gasModal" class="fixed inset-0 z-40 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-xl border border-slate-200">
+      <div class="p-5 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-10">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">Google Apps Script 專屬同步腳本</h2>
+          <p class="text-xs text-slate-500">貼入您的 Google 試算表即可同時支援「讀取日曆」與「分欄寫入單一分頁」</p>
+        </div>
+        <button onclick="closeModal('gasModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <ol class="text-xs sm:text-sm text-slate-600 space-y-1.5 list-decimal list-inside bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+          <li>開啟您的 Google 試算表，點擊上方選單 <strong>擴充功能 &gt; Apps Script</strong>。</li>
+          <li>清空編輯器內的預設程式碼，貼上以下完整腳本並按 <strong>Ctrl+S</strong> 儲存。</li>
+          <li>點擊右上角 <strong>部署 &gt; 新增部署作業</strong>，類型選擇「網頁應用程式」，執行身分選「我」，誰可以存取選「所有人」。</li>
+          <li>複製產生的 <strong>網頁應用程式網址</strong>，貼回本網頁的「連線設定」中即可使用！</li>
+        </ol>
+
+        <div class="relative">
+          <button onclick="copyGasCode()" class="absolute top-3 right-3 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-medium rounded-lg shadow-xs transition cursor-pointer">
+            複製程式碼
+          </button>
+          <pre id="gasCodeBlock" class="bg-slate-900 text-slate-100 p-4 rounded-xl text-xs font-mono overflow-x-auto leading-relaxed">function doGet(e) {
+  // 讀取指定日期區間的 Google 日曆行程
+  var startStr = e.parameter.start;
+  var endStr = e.parameter.end;
+  var calId = e.parameter.calId || 'primary';
+  
+  var startDate = new Date(startStr + 'T00:00:00');
+  var endDate = new Date(endStr + 'T23:59:59');
+  var calendar = calId === 'primary' ? CalendarApp.getDefaultCalendar() : CalendarApp.getCalendarById(calId);
+  var events = calendar.getEvents(startDate, endDate);
+  
+  var tz = Session.getScriptTimeZone();
+  var result = events.map(function(ev) {
+    var start = ev.getStartTime();
+    var end = ev.getEndTime();
+    var dateStr = Utilities.formatDate(start, tz, 'yyyy-MM-dd');
+    var timeStr = ev.isAllDayEvent() 
+      ? '全天' 
+      : Utilities.formatDate(start, tz, 'HH:mm') + ' - ' + Utilities.formatDate(end, tz, 'HH:mm');
+    var content = ev.getTitle() + (ev.getDescription() ? '｜' + ev.getDescription().replace(/\n/g, ' ') : '');
+    
+    return {
+      date: dateStr,
+      time: timeStr,
+      location: ev.getLocation() || '',
+      content: content
+    };
+  });
+  
+  return ContentService.createTextOutput(JSON.stringify({ status: 'ok', events: result }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  // 將前端傳來的「日期、時間、地點、內容」分開寫入單一試算表分頁
+  var payload = JSON.parse(e.postData.contents);
+  var sheetName = payload.sheetName || '工作表1';
+  var rows = payload.rows || [];
+  
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sheet = ss.getSheetByName(sheetName) || ss.insertSheet(sheetName);
+  
+  // 若試算表為空，自動建立標題列
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(['日期', '時間', '地點', '內容']);
+    sheet.getRange(1, 1, 1, 4).setFontWeight('bold').setBackground('#f1f5f9');
+  }
+  
+  rows.forEach(function(r) {
+    sheet.appendRow([r.date, r.time, r.location, r.content]);
+  });
+  
+  return ContentService.createTextOutput(JSON.stringify({ status: 'ok', inserted: rows.length }))
+    .setMimeType(ContentService.MimeType.JSON);
+}</pre>
+        </div>
+      </div>
+
+      <div class="p-4 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <button onclick="closeModal('gasModal')" class="px-5 py-2 text-sm font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition cursor-pointer">關閉視窗</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 3: User Guide & GitHub Pages Deployment Guide -->
+  <div id="guideModal" class="fixed inset-0 z-40 hidden bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-xl border border-slate-200">
+      <div class="p-5 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-10">
+        <h2 class="text-lg font-bold text-slate-900">使用說明與 GitHub Pages 部署教學</h2>
+        <button onclick="closeModal('guideModal')" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-5 space-y-4 text-sm text-slate-600 leading-relaxed">
+        <div class="p-3.5 rounded-xl bg-blue-50 border border-blue-100 text-blue-900">
+          <div class="font-bold mb-1">💡 試算表單頁分欄格式說明</div>
+          <p class="text-xs leading-relaxed">
+            本工具會自動將每筆 Google 日曆行程拆解為四個獨立儲存格，依序寫入同一個試算表分頁：<br/>
+            <strong>A 欄：日期</strong> (YYYY-MM-DD) ｜ <strong>B 欄：時間</strong> (HH:MM - HH:MM) ｜ <strong>C 欄：地點</strong> ｜ <strong>D 欄：內容</strong>
+          </p>
+        </div>
+
+        <div>
+          <h3 class="font-bold text-slate-900 mb-1">1. 如何部署到 GitHub Pages（如 Ball_JobRec 架構）？</h3>
+          <p class="text-xs text-slate-600">
+            本應用程式為單一 HTML 檔案架構。您只需在 GitHub 建立一個新的 Repository，將此檔案上傳並命名為 <code class="px-1.5 py-0.5 bg-slate-100 rounded text-slate-800">index.html</code>，接著前往 <strong>Settings &gt; Pages</strong>，選擇 <code class="px-1.5 py-0.5 bg-slate-100 rounded text-slate-800">main</code> 分支並儲存，即可獲得專屬的免費網頁連結！
+          </p>
+        </div>
+
+        <div>
+          <h3 class="font-bold text-slate-900 mb-1">2. 最簡單的日常使用流程</h3>
+          <ul class="text-xs text-slate-600 list-disc list-inside space-y-1">
+            <li>在網頁設定好「開始日期」與「結束日期」，點擊 <strong>讀取日曆行程</strong>。</li>
+            <li>在表格中直接點擊修改需要補充的地點或內容，勾選要匯出的項目。</li>
+            <li>點擊 <strong>寫入 Google 試算表</strong>（或按 <strong>一鍵複製</strong> 後直接在試算表按 Ctrl+V 貼上，系統會自動分開四個儲存格）。</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="p-4 bg-slate-50 border-t border-slate-200 flex justify-end">
+        <button onclick="closeModal('guideModal')" class="px-5 py-2 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition cursor-pointer">我知道了</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Application Logic -->
   <script>
-    // 預設帶入本月第一天與最後一天
-    const now = new Date();
-    const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().split('T')[0];
-    const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).toISOString().split('T')[0];
-    document.getElementById('startDate').value = firstDay;
-    document.getElementById('endDate').value = lastDay;
+    // --- State Management ---
+    let eventsData = [];
+    let tokenClient = null;
+    let gapiInited = false;
+    let gisInited = false;
+    let accessToken = null;
 
-    function runSync() {
-      const btn = document.getElementById('syncBtn');
-      const status = document.getElementById('status');
-      const start = document.getElementById('startDate').value;
-      const end = document.getElementById('endDate').value;
+    const DEFAULT_SETTINGS = {
+      syncMode: 'gas', // 'gas' | 'oauth'
+      sheetName: '工作表1',
+      calendarId: 'primary',
+      gasUrl: '',
+      spreadsheetId: '',
+      clientId: '',
+      apiKey: ''
+    };
 
-      btn.disabled = true;
-      status.textContent = '正在讀取日曆並寫入...';
+    let appSettings = { ...DEFAULT_SETTINGS };
 
-      google.script.run
-        .withSuccessHandler(res => {
-          status.textContent = `完成！掃描 ${res.totalScanned} 筆，新增 ${res.added} 筆紀錄。`;
-          btn.disabled = false;
-        })
-        .withFailureHandler(err => {
-          status.textContent = '發生錯誤：' + err.message;
-          btn.disabled = false;
-        })
-        .syncCalendarToSheet(start, end);
+    // --- Initialization ---
+    window.addEventListener('DOMContentLoaded', () => {
+      loadSettingsFromStorage();
+      setDatePreset('month');
+      loadDemoData(false);
+    });
+
+    function loadSettingsFromStorage() {
+      try {
+        const saved = localStorage.getItem('cal2sheet_settings_v1');
+        if (saved) {
+          appSettings = { ...DEFAULT_SETTINGS, ...JSON.parse(saved) };
+        }
+      } catch (e) {
+        console.warn('無法讀取本地設定', e);
+      }
+      applySettingsToUI();
+    }
+
+    function applySettingsToUI() {
+      document.querySelector(`input[name="syncMode"][value="${appSettings.syncMode}"]`).checked = true;
+      document.getElementById('cfgSheetName').value = appSettings.sheetName || '工作表1';
+      document.getElementById('cfgCalendarId').value = appSettings.calendarId || 'primary';
+      document.getElementById('cfgGasUrl').value = appSettings.gasUrl || '';
+      document.getElementById('cfgSpreadsheetId').value = appSettings.spreadsheetId || '';
+      document.getElementById('cfgClientId').value = appSettings.clientId || '';
+      document.getElementById('cfgApiKey').value = appSettings.apiKey || '';
+
+      toggleSettingsFields();
+
+      // Update Header Banner
+      const badge = document.getElementById('targetSheetBadge');
+      badge.textContent = `目標分頁：${appSettings.sheetName} (日期 | 時間 | 地點 | 內容)`;
+
+      const indicator = document.getElementById('statusIndicator');
+      const title = document.getElementById('connectionTitle');
+      const subtitle = document.getElementById('connectionSubtitle');
+
+      if (appSettings.syncMode === 'gas' && appSettings.gasUrl) {
+        indicator.className = 'w-3 h-3 rounded-full bg-emerald-500 mt-1.5 sm:mt-0 shrink-0 ring-4 ring-emerald-100';
+        title.textContent = '已連線：Google Apps Script 自動寫入模式';
+        subtitle.textContent = '已設定 GAS 部署網址，可直接讀取日曆並寫入試算表單一分頁。';
+      } else if (appSettings.syncMode === 'oauth' && appSettings.clientId && appSettings.apiKey) {
+        indicator.className = 'w-3 h-3 rounded-full bg-blue-500 mt-1.5 sm:mt-0 shrink-0 ring-4 ring-blue-100';
+        title.textContent = '已設定：Google API 前端直連模式';
+        subtitle.textContent = accessToken ? '已完成 Google 帳號授權，可直接讀取並寫入試算表。' : '請點擊右側「登入 Google 帳號」完成授權。';
+      } else {
+        indicator.className = 'w-3 h-3 rounded-full bg-amber-400 mt-1.5 sm:mt-0 shrink-0 ring-4 ring-amber-100';
+        title.textContent = '目前模式：本機預覽 / 一鍵複製貼上模式';
+        subtitle.textContent = '可直接編輯表格按「一鍵複製」貼入試算表，或點擊「連線設定」綁定自動同步。';
+      }
+    }
+
+    function toggleSettingsFields() {
+      const mode = document.querySelector('input[name="syncMode"]:checked').value;
+      document.getElementById('gasFields').classList.toggle('hidden', mode !== 'gas');
+      document.getElementById('oauthFields').classList.toggle('hidden', mode !== 'oauth');
+    }
+
+    function saveSettings() {
+      appSettings = {
+        syncMode: document.querySelector('input[name="syncMode"]:checked').value,
+        sheetName: document.getElementById('cfgSheetName').value.trim() || '工作表1',
+        calendarId: document.getElementById('cfgCalendarId').value.trim() || 'primary',
+        gasUrl: document.getElementById('cfgGasUrl').value.trim(),
+        spreadsheetId: document.getElementById('cfgSpreadsheetId').value.trim(),
+        clientId: document.getElementById('cfgClientId').value.trim(),
+        apiKey: document.getElementById('cfgApiKey').value.trim()
+      };
+
+      try {
+        localStorage.setItem('cal2sheet_settings_v1', JSON.stringify(appSettings));
+      } catch (e) {
+        console.warn('儲存設定失敗', e);
+      }
+
+      if (appSettings.syncMode === 'oauth' && appSettings.clientId && appSettings.apiKey) {
+        initGoogleClients();
+      }
+
+      applySettingsToUI();
+      closeModal('settingsModal');
+      showToast('連線設定已儲存', 'success');
+    }
+
+    // --- Google OAuth 2.0 & GAPI Setup (Mode A) ---
+    function gapiLoaded() {
+      gapiInited = true;
+      if (appSettings.clientId && appSettings.apiKey) initGoogleClients();
+    }
+
+    function gisLoaded() {
+      gisInited = true;
+      if (appSettings.clientId && appSettings.apiKey) initGoogleClients();
+    }
+
+    async function initGoogleClients() {
+      if (!gapiInited || !gisInited || !appSettings.clientId || !appSettings.apiKey) return;
+      try {
+        await new Promise((resolve) => gapi.load('client', resolve));
+        await gapi.client.init({
+          apiKey: appSettings.apiKey,
+          discoveryDocs: [
+            'https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest',
+            'https://sheets.googleapis.com/$discovery/rest?version=v4'
+          ],
+        });
+
+        tokenClient = google.accounts.oauth2.initTokenClient({
+          client_id: appSettings.clientId,
+          scope: 'https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/spreadsheets',
+          callback: (resp) => {
+            if (resp.error !== undefined) {
+              showToast('Google 授權失敗：' + resp.error, 'error');
+              return;
+            }
+            accessToken = resp.access_token;
+            document.getElementById('googleAuthBtnText').textContent = '已連結 Google 帳號';
+            applySettingsToUI();
+            showToast('Google 帳號授權成功！', 'success');
+          },
+        });
+      } catch (err) {
+        console.error('Google API 初始化錯誤:', err);
+      }
+    }
+
+    function handleGoogleAuthClick() {
+      if (appSettings.syncMode !== 'oauth') {
+        showToast('請先在「連線設定」選擇方式二並填入 Client ID', 'info');
+        openModal('settingsModal');
+        return;
+      }
+      if (!tokenClient) {
+        initGoogleClients();
+        setTimeout(() => {
+          if (tokenClient) tokenClient.requestAccessToken({ prompt: 'consent' });
+          else showToast('請確認 Client ID 與 API Key 是否正確', 'error');
+        }, 500);
+        return;
+      }
+      tokenClient.requestAccessToken({ prompt: '' });
+    }
+
+    // --- Date Presets ---
+    function setDatePreset(type) {
+      const now = new Date();
+      let start = new Date(now);
+      let end = new Date(now);
+
+      if (type === 'week') {
+        const day = now.getDay();
+        const diff = now.getDate() - day + (day === 0 ? -6 : 1);
+        start.setDate(diff);
+        end = new Date(start);
+        end.setDate(start.getDate() + 6);
+      } else if (type === 'month') {
+        start = new Date(now.getFullYear(), now.getMonth(), 1);
+        end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+      }
+
+      document.getElementById('startDate').value = formatDateISO(start);
+      document.getElementById('endDate').value = formatDateISO(end);
+    }
+
+    function formatDateISO(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    // --- Demo Data ---
+    function loadDemoData(notify = true) {
+      const today = formatDateISO(new Date());
+      const d2 = new Date(); d2.setDate(d2.getDate() + 1);
+      const d3 = new Date(); d3.setDate(d3.getDate() + 3);
+
+      eventsData = [
+        {
+          id: crypto.randomUUID(),
+          selected: true,
+          date: today,
+          time: '09:30 - 11:00',
+          location: '台北市信義區松仁路100號 (客戶會議室)',
+          content: 'Q4 專案進度檢討與系統需求確認',
+          status: 'pending'
+        },
+        {
+          id: crypto.randomUUID(),
+          selected: true,
+          date: today,
+          time: '14:00 - 15:30',
+          location: 'Google Meet 線上會議',
+          content: '外部廠商報價審核與合約條款討論',
+          status: 'pending'
+        },
+        {
+          id: crypto.randomUUID(),
+          selected: true,
+          date: formatDateISO(d2),
+          time: '10:00 - 12:00',
+          location: '新北市板橋區文化路一段',
+          content: '現場設備巡檢與紀錄表核對',
+          status: 'pending'
+        },
+        {
+          id: crypto.randomUUID(),
+          selected: true,
+          date: formatDateISO(d3),
+          time: '全天',
+          location: '新竹科學園區',
+          content: '年度技術研討會出差行程',
+          status: 'pending'
+        }
+      ];
+
+      renderTable();
+      if (notify) showToast('已載入範例日曆行程', 'info');
+    }
+
+    // --- Fetch Calendar Events ---
+    async function fetchCalendarEvents() {
+      const startStr = document.getElementById('startDate').value;
+      const endStr = document.getElementById('endDate').value;
+
+      if (!startStr || !endStr) {
+        showToast('請先選擇開始與結束日期', 'error');
+        return;
+      }
+
+      // Mode 1: GAS Web App Fetch
+      if (appSettings.syncMode === 'gas' && appSettings.gasUrl) {
+        showToast('正在透過 GAS 讀取 Google 日曆...', 'info');
+        try {
+          const url = `${appSettings.gasUrl}?start=${encodeURIComponent(startStr)}&end=${encodeURIComponent(endStr)}&calId=${encodeURIComponent(appSettings.calendarId)}`;
+          const res = await fetch(url);
+          const data = await res.json();
+          if (data.status === 'ok' && Array.isArray(data.events)) {
+            eventsData = data.events.map(ev => ({
+              id: crypto.randomUUID(),
+              selected: true,
+              date: ev.date || '',
+              time: ev.time || '',
+              location: ev.location || '',
+              content: ev.content || '',
+              status: 'pending'
+            }));
+            renderTable();
+            showToast(`成功從日曆載入 ${eventsData.length} 筆行程！`, 'success');
+          } else {
+            throw new Error('回傳格式不正確');
+          }
+        } catch (err) {
+          console.error(err);
+          showToast('讀取日曆失敗，請確認 GAS 網址與權限設定', 'error');
+        }
+        return;
+      }
+
+      // Mode 2: Direct Google Calendar API Fetch
+      if (appSettings.syncMode === 'oauth' && accessToken) {
+        showToast('正在從 Google Calendar API 讀取行程...', 'info');
+        try {
+          const response = await gapi.client.calendar.events.list({
+            calendarId: appSettings.calendarId || 'primary',
+            timeMin: new Date(startStr + 'T00:00:00').toISOString(),
+            timeMax: new Date(endStr + 'T23:59:59').toISOString(),
+            showDeleted: false,
+            singleEvents: true,
+            orderBy: 'startTime',
+          });
+
+          const items = response.result.items || [];
+          eventsData = items.map(ev => {
+            const isAllDay = Boolean(ev.start.date);
+            let dateVal = '';
+            let timeVal = '';
+
+            if (isAllDay) {
+              dateVal = ev.start.date;
+              timeVal = '全天';
+            } else {
+              const s = new Date(ev.start.dateTime);
+              const e = new Date(ev.end.dateTime);
+              dateVal = formatDateISO(s);
+              const fmt = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+              timeVal = `${fmt(s)} - ${fmt(e)}`;
+            }
+
+            const summary = ev.summary || '(無標題行程)';
+            const desc = ev.description ? '｜' + ev.description.replace(/<[^>]*>?/gm, '').replace(/\n/g, ' ') : '';
+
+            return {
+              id: ev.id || crypto.randomUUID(),
+              selected: true,
+              date: dateVal,
+              time: timeVal,
+              location: ev.location || '',
+              content: summary + desc,
+              status: 'pending'
+            };
+          });
+
+          renderTable();
+          showToast(`成功讀取 ${eventsData.length} 筆 Google 日曆行程`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('讀取 Google 日曆發生錯誤，請重新授權', 'error');
+        }
+        return;
+      }
+
+      // Fallback: Not configured yet
+      showToast('尚未綁定日曆連線，已為您顯示目前範例資料。可至右上角「連線設定」綁定。', 'info');
+      renderTable();
+    }
+
+    // --- Table Rendering & Editing ---
+    function renderTable() {
+      const tbody = document.getElementById('eventsTableBody');
+      const emptyState = document.getElementById('emptyState');
+      const keyword = document.getElementById('searchInput').value.trim().toLowerCase();
+
+      const filtered = eventsData.filter(item => {
+        if (!keyword) return true;
+        return (
+          item.date.toLowerCase().includes(keyword) ||
+          item.time.toLowerCase().includes(keyword) ||
+          item.location.toLowerCase().includes(keyword) ||
+          item.content.toLowerCase().includes(keyword)
+        );
+      });
+
+      document.getElementById('totalCount').textContent = filtered.length;
+      document.getElementById('selectedCount').textContent = filtered.filter(i => i.selected).length;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      tbody.innerHTML = filtered.map(item => `
+        <tr class="hover:bg-blue-50/30 transition group ${item.selected ? '' : 'opacity-60'}">
+          <td class="py-2.5 px-3 text-center">
+            <input type="checkbox" ${item.selected ? 'checked' : ''} onchange="toggleRowSelect('${item.id}', this.checked)" class="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
+          </td>
+          <td class="py-2 px-3">
+            <input type="text" value="${escapeHtml(item.date)}" onchange="updateCell('${item.id}', 'date', this.value)" class="w-full px-2 py-1.5 text-sm font-mono bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-500 rounded-lg outline-none transition" />
+          </td>
+          <td class="py-2 px-3">
+            <input type="text" value="${escapeHtml(item.time)}" onchange="updateCell('${item.id}', 'time', this.value)" class="w-full px-2 py-1.5 text-sm font-mono bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-500 rounded-lg outline-none transition" />
+          </td>
+          <td class="py-2 px-3">
+            <input type="text" value="${escapeHtml(item.location)}" placeholder="輸入地點..." onchange="updateCell('${item.id}', 'location', this.value)" class="w-full px-2 py-1.5 text-sm bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-500 rounded-lg outline-none transition" />
+          </td>
+          <td class="py-2 px-3">
+            <input type="text" value="${escapeHtml(item.content)}" placeholder="輸入行程內容..." onchange="updateCell('${item.id}', 'content', this.value)" class="w-full px-2 py-1.5 text-sm bg-transparent hover:bg-white focus:bg-white border border-transparent hover:border-slate-200 focus:border-blue-500 rounded-lg outline-none transition" />
+          </td>
+          <td class="py-2.5 px-3 text-center">
+            ${item.status === 'synced'
+              ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800">已寫入</span>'
+              : '<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600">待同步</span>'}
+          </td>
+          <td class="py-2.5 px-3 text-center">
+            <button onclick="deleteRow('${item.id}')" title="刪除此列" class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+              </svg>
+            </button>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    function updateCell(id, field, value) {
+      const target = eventsData.find(i => i.id === id);
+      if (target) {
+        target[field] = value;
+        target.status = 'pending';
+      }
+    }
+
+    function toggleRowSelect(id, checked) {
+      const target = eventsData.find(i => i.id === id);
+      if (target) target.selected = checked;
+      renderTable();
+    }
+
+    function toggleSelectAll(checked) {
+      eventsData.forEach(i => i.selected = checked);
+      renderTable();
+    }
+
+    function addManualRow() {
+      eventsData.unshift({
+        id: crypto.randomUUID(),
+        selected: true,
+        date: formatDateISO(new Date()),
+        time: '09:00 - 10:00',
+        location: '',
+        content: '',
+        status: 'pending'
+      });
+      renderTable();
+      showToast('已新增一列空白記錄', 'info');
+    }
+
+    function deleteRow(id) {
+      eventsData = eventsData.filter(i => i.id !== id);
+      renderTable();
+    }
+
+    // --- Export & Sync to Google Sheets ---
+    function getSelectedRows() {
+      return eventsData.filter(i => i.selected);
+    }
+
+    async function syncToGoogleSheet() {
+      const rows = getSelectedRows();
+      if (rows.length === 0) {
+        showToast('請至少勾選一筆要寫入試算表的行程', 'error');
+        return;
+      }
+
+      // Mode 1: GAS Web App POST
+      if (appSettings.syncMode === 'gas' && appSettings.gasUrl) {
+        showToast(`正在將 ${rows.length} 筆資料分欄寫入「${appSettings.sheetName}」...`, 'info');
+        try {
+          const payload = {
+            sheetName: appSettings.sheetName || '工作表1',
+            rows: rows.map(r => ({
+              date: r.date,
+              time: r.time,
+              location: r.location,
+              content: r.content
+            }))
+          };
+
+          await fetch(appSettings.gasUrl, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          rows.forEach(r => r.status = 'synced');
+          renderTable();
+          showToast(`成功送出 ${rows.length} 筆行程至「${appSettings.sheetName}」！`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('寫入試算表失敗，請檢查 GAS 網址', 'error');
+        }
+        return;
+      }
+
+      // Mode 2: Direct Google Sheets API v4 Append
+      if (appSettings.syncMode === 'oauth' && accessToken && appSettings.spreadsheetId) {
+        showToast(`正在寫入 Google 試算表「${appSettings.sheetName}」...`, 'info');
+        try {
+          const values = rows.map(r => [r.date, r.time, r.location, r.content]);
+          const range = `${appSettings.sheetName || '工作表1'}!A:D`;
+
+          await gapi.client.sheets.spreadsheets.values.append({
+            spreadsheetId: appSettings.spreadsheetId,
+            range: range,
+            valueInputOption: 'USER_ENTERED',
+            resource: { values: values }
+          });
+
+          rows.forEach(r => r.status = 'synced');
+          renderTable();
+          showToast(`成功寫入 ${rows.length} 筆資料至 Google 試算表！`, 'success');
+        } catch (err) {
+          console.error(err);
+          showToast('寫入試算表失敗，請確認試算表 ID 與工作表名稱', 'error');
+        }
+        return;
+      }
+
+      // If not connected yet, prompt user and offer instant clipboard copy
+      copyAsTSV();
+      showToast('尚未設定自動寫入網址，已為您「一鍵複製」分欄資料！可直接至試算表貼上 (Ctrl+V)', 'info');
+    }
+
+    // Copy as Tab-Separated Values (Pastes directly into 4 separate Google Sheet cells!)
+    function copyAsTSV() {
+      const rows = getSelectedRows();
+      if (rows.length === 0) {
+        showToast('請至少勾選一筆資料', 'error');
+        return;
+      }
+
+      const tsvLines = rows.map(r => [
+        r.date.replace(/\t/g, ' '),
+        r.time.replace(/\t/g, ' '),
+        r.location.replace(/\t/g, ' '),
+        r.content.replace(/\t/g, ' ')
+      ].join('\t'));
+
+      const textToCopy = tsvLines.join('\n');
+      copyTextFallback(textToCopy);
+      showToast(`已複製 ${rows.length} 筆分欄資料！請到 Google 試算表按 Ctrl+V 貼上`, 'success');
+    }
+
+    function exportCSV() {
+      const rows = getSelectedRows();
+      if (rows.length === 0) {
+        showToast('請至少勾選一筆資料', 'error');
+        return;
+      }
+
+      const header = ['日期', '時間', '地點', '內容'];
+      const csvRows = [
+        header.join(','),
+        ...rows.map(r => [r.date, r.time, r.location, r.content].map(val => `"${String(val).replace(/"/g, '""')}"`).join(','))
+      ];
+
+      // Add BOM for Excel/Sheets Traditional Chinese compatibility
+      const blob = new Blob(['\uFEFF' + csvRows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `日曆行程記錄_${formatDateISO(new Date())}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('CSV 檔案已開始下載', 'success');
+    }
+
+    function copyGasCode() {
+      const code = document.getElementById('gasCodeBlock').textContent;
+      copyTextFallback(code);
+      showToast('已複製 Google Apps Script 程式碼！', 'success');
+    }
+
+    function copyTextFallback(text) {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+      } catch (err) {
+        console.error('複製失敗', err);
+      }
+      document.body.removeChild(textarea);
+    }
+
+    // --- UI Helpers ---
+    function openModal(id) {
+      document.getElementById(id).classList.remove('hidden');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    let toastTimer = null;
+    function showToast(msg, type = 'info') {
+      const toast = document.getElementById('toast');
+      const toastMsg = document.getElementById('toastMessage');
+      const toastIcon = document.getElementById('toastIcon');
+
+      toastMsg.textContent = msg;
+      if (type === 'success') {
+        toastIcon.innerHTML = '<svg class="w-5 h-5 text-emerald-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>';
+      } else if (type === 'error') {
+        toastIcon.innerHTML = '<svg class="w-5 h-5 text-rose-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>';
+      } else {
+        toastIcon.innerHTML = '<svg class="w-5 h-5 text-blue-400 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>';
+      }
+
+      toast.classList.remove('translate-y-20', 'opacity-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('translate-y-20', 'opacity-0');
+      }, 3600);
     }
   </script>
 </body>
